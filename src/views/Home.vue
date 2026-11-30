@@ -47,7 +47,39 @@
         <span v-if="isLoading" class="text-xs text-gray-600">計算中...</span>
       </div>
 
-      <!-- 機能エリア 3: 移動手段の選択 -->
+      <!-- 機能エリア 3: 検索範囲の調整 -->
+      <div class="bg-white rounded shadow p-3 flex flex-col gap-2">
+        <h3 class="text-xs font-bold text-green-600">検索範囲</h3>
+        <div class="flex items-center gap-2">
+          <button
+            @click="adjustRadius(-RADIUS_STEP)"
+            class="w-7 h-7 flex items-center justify-center bg-gray-200 text-gray-700 rounded-full shadow hover:bg-gray-300 font-bold"
+            :disabled="searchRadiusMeters <= MIN_RADIUS">
+            −
+          </button>
+          <span class="flex-1 text-center text-sm font-bold text-gray-700">{{ searchRadiusMeters }}m</span>
+          <button
+            @click="adjustRadius(RADIUS_STEP)"
+            class="w-7 h-7 flex items-center justify-center bg-gray-200 text-gray-700 rounded-full shadow hover:bg-gray-300 font-bold"
+            :disabled="searchRadiusMeters >= MAX_RADIUS">
+            ＋
+          </button>
+        </div>
+        <input
+          type="range"
+          v-model.number="searchRadiusMeters"
+          :min="MIN_RADIUS"
+          :max="MAX_RADIUS"
+          :step="RADIUS_STEP"
+          @input="onRadiusChange"
+          class="w-full accent-green-600" />
+        <div class="flex justify-between text-[10px] text-gray-400">
+          <span>{{ MIN_RADIUS }}m</span>
+          <span>{{ MAX_RADIUS }}m</span>
+        </div>
+      </div>
+
+      <!-- 機能エリア 4: 移動手段の選択 -->
       <div class="bg-white rounded shadow p-3 flex flex-col gap-2">
         <h3 class="text-xs font-bold text-blue-600">移動手段</h3>
         <select v-model="selectedTransportMode" class="border px-2 py-1 text-sm rounded w-full">
@@ -198,7 +230,10 @@ let routeLine
 let radiusCircle
 
 const userLocation = ref(null)
-const searchRadiusMeters = 500
+const searchRadiusMeters = ref(500)
+const MIN_RADIUS = 100
+const MAX_RADIUS = 3000
+const RADIUS_STEP = 100
 
 const shelters = ref([])
 const shelterTypes = ref([])
@@ -339,7 +374,7 @@ function updateUserMarker(lat, lng) {
 
   if (radiusCircle) map.removeLayer(radiusCircle)
   radiusCircle = L.circle([lat, lng], {
-    radius: searchRadiusMeters,
+    radius: searchRadiusMeters.value,
     color: '#3B82F6',
     fillColor: '#BFDBFE',
     fillOpacity: 0.3,
@@ -418,11 +453,23 @@ function updateMarkersByRadius() {
   const sheltersInRadius = shelters.value.filter((shelter) => {
     const distance = calculateDistance(lat, lng, shelter.coordinates[0], shelter.coordinates[1])
     shelter.distanceFromUser = distance
-    return distance <= searchRadiusMeters
+    return distance <= searchRadiusMeters.value
   })
   filteredShelters.value = sheltersInRadius
-  currentFilterMode.value = '周辺 (500m)'
+  currentFilterMode.value = `周辺 (${searchRadiusMeters.value}m)`
   renderMarkers(sheltersInRadius)
+}
+
+// 検索範囲の拡大・縮小
+function adjustRadius(delta) {
+  const next = searchRadiusMeters.value + delta
+  searchRadiusMeters.value = Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, next))
+  onRadiusChange()
+}
+
+function onRadiusChange() {
+  if (radiusCircle) radiusCircle.setRadius(searchRadiusMeters.value)
+  if (userLocation.value) updateMarkersByRadius()
 }
 
 function showAllShelters() {
@@ -538,11 +585,11 @@ async function recommendShelter() {
       // 「未指定」の場合は範囲制限なしで全件検索
       candidates = shelters.value.filter((s) => isSafe(withDistance(s)))
     } else {
-      // それ以外の災害は 500m 範囲内で検索
-      candidates = shelters.value.filter((s) => isSafe(withDistance(s)) && s.distanceFromUser <= searchRadiusMeters)
+      // それ以外の災害は設定範囲内で検索
+      candidates = shelters.value.filter((s) => isSafe(withDistance(s)) && s.distanceFromUser <= searchRadiusMeters.value)
 
       if (candidates.length === 0) {
-        // 500m 内に該当する避難所がない場合、周辺の未指定避難所を表示するか確認
+        // 設定範囲内に該当する避難所がない場合、周辺の未指定避難所を表示するか確認
         const showUnspecified = await askShowUnspecified()
 
         if (!showUnspecified) {
@@ -551,8 +598,8 @@ async function recommendShelter() {
           return
         }
 
-        candidates = shelters.value.filter((s) => s.P20_012 === 1 && withDistance(s).distanceFromUser <= searchRadiusMeters)
-        currentFilterMode.value = `推奨: ${selectedDisasterType.value} → 未指定 (500m)`
+        candidates = shelters.value.filter((s) => s.P20_012 === 1 && withDistance(s).distanceFromUser <= searchRadiusMeters.value)
+        currentFilterMode.value = `推奨: ${selectedDisasterType.value} → 未指定 (${searchRadiusMeters.value}m)`
       }
     }
 
