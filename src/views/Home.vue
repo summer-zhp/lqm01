@@ -96,6 +96,44 @@
       <p><strong>表示件数:</strong> {{ filteredShelters.length }} 箇所</p>
     </div>
 
+    <!-- 未指定避難所の表示確認ダイアログ -->
+    <Teleport to="body">
+      <Transition name="dialog">
+        <div v-if="showUnspecifiedDialog" class="fixed inset-0 z-[3000] flex items-center justify-center p-4">
+          <!-- オーバーレイ（クリックでキャンセル） -->
+          <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="answerUnspecifiedDialog(false)"></div>
+
+          <!-- ダイアログ本体 -->
+          <div class="dialog-card relative bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+            <div class="h-1.5 bg-gradient-to-r from-red-500 to-orange-400"></div>
+            <div class="p-6 flex flex-col items-center text-center">
+              <div class="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z" />
+                </svg>
+              </div>
+              <h3 class="text-base font-bold text-gray-800 mb-2">周辺に避難所が見つかりません</h3>
+              <p class="text-sm text-gray-600 leading-relaxed mb-6">
+                選択した避難所が近くにない場合、周辺の未指定避難所を表示しますか？
+              </p>
+              <div class="flex gap-3 w-full">
+                <button
+                  @click="answerUnspecifiedDialog(false)"
+                  class="flex-1 px-4 py-2.5 rounded-xl border border-gray-300 text-gray-600 text-sm font-bold hover:bg-gray-50 transition-colors">
+                  キャンセル
+                </button>
+                <button
+                  @click="answerUnspecifiedDialog(true)"
+                  class="flex-1 px-4 py-2.5 rounded-xl bg-red-500 text-white text-sm font-bold shadow-md hover:bg-red-600 transition-colors">
+                  表示する
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+
     <!-- AR Overlay -->
     <div v-if="isARMode" class="fixed inset-0 z-[2000] bg-black">
       <video ref="arVideo" autoplay playsinline class="w-full h-full object-cover"></video>
@@ -180,6 +218,25 @@ const isLoading = ref(false)
 const targetShelterInfo = ref(null)
 const filteredShelters = ref([])
 const currentFilterMode = ref('周辺 (500m)')
+
+// 未指定避難所の表示確認ダイアログ
+const showUnspecifiedDialog = ref(false)
+let unspecifiedDialogResolve = null
+
+function askShowUnspecified() {
+  return new Promise((resolve) => {
+    unspecifiedDialogResolve = resolve
+    showUnspecifiedDialog.value = true
+  })
+}
+
+function answerUnspecifiedDialog(result) {
+  showUnspecifiedDialog.value = false
+  if (unspecifiedDialogResolve) {
+    unspecifiedDialogResolve(result)
+    unspecifiedDialogResolve = null
+  }
+}
 
 // AR Related Refs
 const isARMode = ref(false)
@@ -486,7 +543,7 @@ async function recommendShelter() {
 
       if (candidates.length === 0) {
         // 500m 内に該当する避難所がない場合、周辺の未指定避難所を表示するか確認
-        const showUnspecified = window.confirm('選択した避難所が近くにない場合、周辺の未指定避難所を表示しますか？')
+        const showUnspecified = await askShowUnspecified()
 
         if (!showUnspecified) {
           // キャンセルの場合は閉じるだけ
@@ -658,6 +715,39 @@ onUnmounted(() => {
 <style scoped>
 .leaflet-container {
   height: 100%;
+}
+
+/* ダイアログのアニメーション */
+.dialog-enter-active,
+.dialog-leave-active {
+  transition: opacity 0.25s ease;
+}
+
+.dialog-enter-active .dialog-card {
+  transition:
+    transform 0.25s ease,
+    opacity 0.25s ease;
+}
+
+.dialog-leave-active .dialog-card {
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.dialog-enter-from,
+.dialog-leave-to {
+  opacity: 0;
+}
+
+.dialog-enter-from .dialog-card {
+  transform: scale(0.9) translateY(12px);
+  opacity: 0;
+}
+
+.dialog-leave-to .dialog-card {
+  transform: scale(0.95);
+  opacity: 0;
 }
 
 /* Mobile responsive styles */
