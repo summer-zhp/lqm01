@@ -1,8 +1,8 @@
 <template>
   <div class="relative h-screen w-screen">
-    <!-- 左上控制面板 -->
+    <!-- 左上コントロールパネル -->
     <div class="control-panel-left absolute top-4 left-4 z-[1000] flex flex-col gap-3">
-      <!-- 功能区 1: 避难所浏览与路线查询 -->
+      <!-- 機能エリア 1: 避難所ブラウズとルート検索 -->
       <!-- <div class="bg-white rounded shadow p-3 flex flex-col gap-2">
         <h3 class="text-xs font-bold text-gray-700">避難所検索</h3>
         <div class="button-group flex gap-2">
@@ -27,7 +27,7 @@
         <p class="text-[10px] text-gray-500">※地図上のピンをタップしてルート検索</p>
       </div> -->
 
-      <!-- 功能区 2: 灾害智能推荐 -->
+      <!-- 機能エリア 2: 災害別おすすめ -->
       <div class="bg-white rounded shadow p-3 flex flex-col gap-2">
         <h3 class="text-xs font-bold text-red-600">緊急時推奨 (災害別)</h3>
         <div class="button-group flex gap-2">
@@ -47,7 +47,7 @@
         <span v-if="isLoading" class="text-xs text-gray-600">計算中...</span>
       </div>
 
-      <!-- 功能区 3: 移动手段选择 -->
+      <!-- 機能エリア 3: 移動手段の選択 -->
       <div class="bg-white rounded shadow p-3 flex flex-col gap-2">
         <h3 class="text-xs font-bold text-blue-600">移動手段</h3>
         <select v-model="selectedTransportMode" class="border px-2 py-1 text-sm rounded w-full">
@@ -58,13 +58,13 @@
       </div>
     </div>
 
-    <!-- 推荐信息展示面板 -->
+    <!-- 推奨情報表示パネル -->
     <div class="status-panel-right absolute top-4 right-4 z-[1000] bg-white rounded shadow p-3 w-64 text-xs space-y-2">
       <h3 class="font-bold">ステータス</h3>
       <p class="text-gray-600"><strong>モード:</strong> {{ currentFilterMode }}</p>
       <div v-if="targetShelterInfo">
         <p class="font-bold text-blue-600 mb-1">【選択中の避難所】</p>
-        <p><strong>名稱:</strong> {{ targetShelterInfo.P20_002 }}</p>
+        <p><strong>名称:</strong> {{ targetShelterInfo.P20_002 }}</p>
         <p><strong>住所:</strong> {{ targetShelterInfo.P20_003 }}</p>
         <p><strong>距離:</strong> 約{{ Math.round(targetShelterInfo.distance) }}m</p>
         <p v-if="targetShelterInfo.duration">
@@ -74,7 +74,7 @@
         </p>
         <p v-else class="text-gray-500">(ルート未計算)</p>
 
-        <!-- 面板内的获取路线按钮 -->
+        <!-- パネル内のルート取得ボタン -->
         <button
           @click="getRouteToShelter(targetShelterInfo)"
           class="mt-2 w-full bg-blue-600 text-white text-xs px-2 py-1 rounded shadow hover:bg-blue-700">
@@ -144,7 +144,7 @@ import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 const ORS_API_KEY =
   'eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6IjZlYjdlY2I3YjlhMjQ5MDY5YzIzYjc4NDVjY2NlYzFhIiwiaCI6Im11cm11cjY0In0='
 
-// 修复 Leaflet 图标不显示问题
+// Leaflet アイコンが表示されない問題を修正
 delete L.Icon.Default.prototype._getIconUrl
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
@@ -166,7 +166,7 @@ const shelters = ref([])
 const shelterTypes = ref([])
 const selectedType = ref('')
 
-const disasterTypes = ['地震', '海啸', '水灾', '火山', 'その他', '未指定']
+const disasterTypes = ['地震', '津波', '水害', '火山', 'その他', '未指定']
 const selectedDisasterType = ref('')
 
 const transportModes = [
@@ -462,22 +462,44 @@ async function recommendShelter() {
 
     const isSafe = (s) => {
       if (selectedDisasterType.value === '地震') return s.P20_007 === 1
-      if (selectedDisasterType.value === '海啸') return s.P20_008 === 1
-      if (selectedDisasterType.value === '水灾') return s.P20_009 === 1
+      if (selectedDisasterType.value === '津波') return s.P20_008 === 1
+      if (selectedDisasterType.value === '水害') return s.P20_009 === 1
       if (selectedDisasterType.value === '火山') return s.P20_010 === 1
       if (selectedDisasterType.value === 'その他') return s.P20_011 === 1
       if (selectedDisasterType.value === '未指定') return s.P20_012 === 1
       return true
     }
 
-    // 直接显示所有符合灾害类型的避难所，不限制范围
-    let candidates = shelters.value.filter((s) => {
-      const d = calculateDistance(latitude, longitude, s.coordinates[0], s.coordinates[1])
-      s.distanceFromUser = d
-      return isSafe(s)
-    })
-    
-    // 按距离排序，最近的在前面
+    const withDistance = (s) => {
+      s.distanceFromUser = calculateDistance(latitude, longitude, s.coordinates[0], s.coordinates[1])
+      return s
+    }
+
+    let candidates = []
+
+    if (selectedDisasterType.value === '未指定') {
+      // 「未指定」の場合は範囲制限なしで全件検索
+      candidates = shelters.value.filter((s) => isSafe(withDistance(s)))
+    } else {
+      // それ以外の災害は 500m 範囲内で検索
+      candidates = shelters.value.filter((s) => isSafe(withDistance(s)) && s.distanceFromUser <= searchRadiusMeters)
+
+      if (candidates.length === 0) {
+        // 500m 内に該当する避難所がない場合、周辺の未指定避難所を表示するか確認
+        const showUnspecified = window.confirm('選択した避難所が近くにない場合、周辺の未指定避難所を表示しますか？')
+
+        if (!showUnspecified) {
+          // キャンセルの場合は閉じるだけ
+          isLoading.value = false
+          return
+        }
+
+        candidates = shelters.value.filter((s) => s.P20_012 === 1 && withDistance(s).distanceFromUser <= searchRadiusMeters)
+        currentFilterMode.value = `推奨: ${selectedDisasterType.value} → 未指定 (500m)`
+      }
+    }
+
+    // 距離順にソート（近い順）
     candidates.sort((a, b) => a.distanceFromUser - b.distanceFromUser)
 
     if (candidates.length === 0) {
@@ -489,20 +511,8 @@ async function recommendShelter() {
     filteredShelters.value = candidates
     renderMarkers(candidates)
 
-    let bestShelter = null
-    let minScore = Infinity
-
-    for (const shelter of candidates) {
-      const score = shelter.distanceFromUser
-      if (score < minScore) {
-        minScore = score
-        bestShelter = shelter
-      }
-    }
-
-    if (bestShelter) {
-      await getRouteToShelter(bestShelter)
-    }
+    // 最も近い避難所へルート検索
+    await getRouteToShelter(candidates[0])
 
     isLoading.value = false
   })
@@ -556,12 +566,12 @@ async function startAR() {
   try {
     let stream
     try {
-      // 优先尝试后置摄像头（移动设备）
+      // まずアウトカメラを試す（モバイル端末）
       stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment' },
       })
     } catch (e) {
-      // 如果后置摄像头不可用，尝试前置摄像头或任意摄像头（笔记本）
+      // アウトカメラが使えない場合はインカメラなどを試す（ノートPC）
       console.log('Rear camera not available, trying front camera...')
       stream = await navigator.mediaDevices.getUserMedia({
         video: true,
