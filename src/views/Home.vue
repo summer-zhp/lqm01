@@ -233,7 +233,7 @@ const userLocation = ref(null)
 const searchRadiusMeters = ref(500)
 const MIN_RADIUS = 100
 const MAX_RADIUS = 3000
-const RADIUS_STEP = 100
+const RADIUS_STEP = 1
 
 const shelters = ref([])
 const shelterTypes = ref([])
