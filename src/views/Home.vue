@@ -113,7 +113,7 @@
           ここへ行く (ルート検索)
         </button>
 
-        <!-- AR 导航按钮 -->
+        <!-- ARナビボタン -->
         <!-- <button
           @click="startAR"
           class="ar-button mt-2 w-full bg-purple-600 text-white text-xs px-2 py-1 rounded shadow hover:bg-purple-700"
@@ -624,7 +624,8 @@ async function recommendShelter() {
 
 async function fetchRoute(start, end) {
   const profile = selectedTransportMode.value
-  const url = `https://api.openrouteservice.org/v2/directions/${profile}/geojson`
+  // 2026-08-24 に api.openrouteservice.org は廃止され api.heigit.orgへ移行（APIキーはそのまま利用可）
+  const url = `https://api.heigit.org/openrouteservice/v2/directions/${profile}/geojson`
 
   const response = await fetch(url, {
     method: 'POST',
